@@ -7,8 +7,8 @@
 <style>
 html,body{margin:0;height:100%;background:#031525;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:none;color-scheme:dark;-webkit-tap-highlight-color:transparent}
 #app{position:relative;height:100%;width:min(100%,520px);margin:0 auto;background:#06172b;overflow:hidden}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#nameBox{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,21,37,.75);touch-action:auto;z-index:5}
+canvas{position:absolute;left:0;top:0;display:block;touch-action:none;image-rendering:-moz-crisp-edges;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;image-rendering:crisp-edges}
+#nameBox{position:absolute;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;background:rgba(3,21,37,.75);touch-action:auto;z-index:5}
 #nameBox.on{display:flex}
 .nb{background:#0c2f52;border:4px solid #4b86c4;box-shadow:0 0 0 4px #031525,8px 8px 0 4px rgba(0,0,0,.5);padding:16px;width:min(84%,300px);display:flex;flex-direction:column;gap:10px;font:700 15px/1.2 ui-monospace,Menlo,Consolas,monospace;color:#eafcff;letter-spacing:.06em}
 .nb label{color:#27c6e4}
@@ -70,6 +70,7 @@ const LB={state:'loading',db:null,uid:null,rows:[],msg:'',busy:false};
 function lbInit(){
   let tries=0;
   const go=async()=>{
+    if(!window.claude&&window.top===window){LB.state='off';return;}
     if(!window.claude||typeof window.claude.use!=='function'){if(++tries<20){setTimeout(go,250);return;}LB.state='off';return;}
     try{
       const db=await window.claude.use('db'),user=await window.claude.use('user');
@@ -117,16 +118,15 @@ let AC=null,muted=false;
 function beep(f,d,v,type){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(v||.04,AC.currentTime);g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
 
 /* ================= Layout (tudo em unidades do buffer) ================= */
-const buf=document.createElement('canvas'),bx=buf.getContext('2d');
-let W=0,H=0,DPR=1,BW=0,BH=0,B={},L={pad:{x:0,y:0,w:1,h:1}},pathCache={},dither=null;
+const buf=cv;let bx=ctx;
+let ditherSrc=null,padBg=null,padPaths={},waterTiles=[],W=0,H=0,DPR=1,BW=0,BH=0,B={},L={pad:{x:0,y:0,w:1,h:1}},pathCache={},dither=null;
 function resize(){
-  const r=app.getBoundingClientRect();W=r.width;H=r.height;DPR=clamp(Math.round(window.devicePixelRatio||1),1,3);
-  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
-  BW=Math.ceil(W/PX);BH=Math.ceil(H/PX);buf.width=BW;buf.height=BH;
+  const r=app.getBoundingClientRect();W=r.width;H=r.height;
+  BW=Math.ceil(W/PX);BH=Math.ceil(H/PX);cv.width=BW;cv.height=BH;cv.style.width=(BW*PX)+'px';cv.style.height=(BH*PX)+'px';
   B.poolH=Math.round(BH*0.58);B.lane=Math.floor(BW*0.89/5);B.dx=Math.floor((BW-5*B.lane)/2);B.ppm=B.poolH/12.5;B.sy=Math.round(B.poolH*0.68);
   B.pad={x:3,y:B.poolH+2,w:BW-6,h:BH-B.poolH-5};
   L.pad={x:B.pad.x*PX,y:B.pad.y*PX,w:B.pad.w*PX,h:B.pad.h*PX};pathCache={};
-  const d=document.createElement('canvas');d.width=d.height=2;const dc=d.getContext('2d');dc.fillStyle='#031525';dc.fillRect(0,0,1,1);dc.fillRect(1,1,1,1);dc.fillRect(1,0,1,1);dither=bx.createPattern(d,'repeat');
+  const d=document.createElement('canvas');d.width=d.height=2;const dc=d.getContext('2d');dc.fillStyle='#031525';dc.fillRect(0,0,1,1);dc.fillRect(1,1,1,1);dc.fillRect(1,0,1,1);ditherSrc=d;padBg=null;padPaths={};scrCache.sig='';buildWater();
 }
 addEventListener('resize',resize);
 
@@ -154,6 +154,17 @@ cv.addEventListener('pointerup',e=>{setPtr(e);ptr.down=false;if(e.pointerType!==
 cv.addEventListener('pointercancel',e=>{ptr.down=false;if(e.pointerType!=='mouse')ptr.active=false;});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')ptr.active=false;});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+if(!window.PointerEvent){
+  const pt=e=>{const t=(e.changedTouches&&e.changedTouches[0])||e;return{clientX:t.clientX,clientY:t.clientY};};
+  const upAt=(x,y)=>{const bxp=x/PX,byp=y/PX;for(let i=UI.btns.length-1;i>=0;i--){const b=UI.btns[i];if(bxp>=b.x&&bxp<=b.x+b.w&&byp>=b.y&&byp<=b.y+b.h){b.fn();break;}}};
+  cv.addEventListener('touchstart',e=>{setPtr(pt(e));ptr.down=true;ptr.active=true;e.preventDefault();},{passive:false});
+  cv.addEventListener('touchmove',e=>{setPtr(pt(e));e.preventDefault();},{passive:false});
+  cv.addEventListener('touchend',e=>{setPtr(pt(e));ptr.down=false;ptr.active=false;upAt(ptr.x,ptr.y);e.preventDefault();},{passive:false});
+  cv.addEventListener('touchcancel',()=>{ptr.down=false;ptr.active=false;});
+  cv.addEventListener('mousedown',e=>{setPtr(e);ptr.down=true;ptr.active=inPad();});
+  cv.addEventListener('mousemove',e=>{setPtr(e);ptr.active=inPad();});
+  cv.addEventListener('mouseup',e=>{setPtr(e);ptr.down=false;upAt(ptr.x,ptr.y);});
+}
 
 /* ================= Estado ================= */
 let state='menu',race=null,mode=null,isDaily=true,cd=0,finT=0,banner=null,parts=[],rips=[],res=null,copied=0,shareText='';
@@ -364,6 +375,27 @@ function swimmerAny(x,y,stage,T,o){
 
 /* ================= Cena ================= */
 const distNow=()=>race?race.dist:MODES[dailyKey].dist;
+function offscreen(w,h){const c=document.createElement('canvas');c.width=Math.max(1,w);c.height=Math.max(1,h);return c;}
+function withCtx(c,fn){const prev=bx;bx=c.getContext('2d');try{fn();}finally{bx=prev;}}
+function buildWater(){
+  const wW=B.lane*5;waterTiles=[];
+  for(let k=0;k<8;k++){const c=offscreen(wW,64),tt=k*TAU/8;withCtx(c,()=>{R(0,0,wW,64,C.w2);
+    for(let j=0;j<64;j+=2){const wy=-j;for(let i=0;i<wW;i+=2){const x=B.dx+i,v=Math.sin(x*.42+wy*0.0982+tt)+Math.sin(x*.17-wy*0.2945+2*tt)+Math.sin((x+wy)*0.1963-tt);if(v>1.85)R(i,j,2,1,C.hi);else if(v<-1.9)R(i,j,2,1,C.w3);}}});waterTiles.push(c);}
+}
+function getPadBg(){
+  if(padBg)return padBg;const P=B.pad;padBg=offscreen(BW,BH);
+  withCtx(padBg,()=>{R(0,B.poolH,BW,BH-B.poolH,C.bg);
+    R(P.x+2,P.y,P.w-4,P.h,C.panelB);R(P.x,P.y+2,P.w,P.h-4,C.panelB);R(P.x+1,P.y+1,P.w-2,P.h-2,C.panelB);
+    R(P.x+3,P.y+3,P.w-6,P.h-6,C.panel);R(P.x+2,P.y+4,P.w-4,P.h-8,C.panel);R(P.x+4,P.y+2,P.w-8,P.h-4,C.panel);
+    for(let y=P.y+8;y<P.y+P.h-4;y+=6)for(let x=P.x+8;x<P.x+P.w-4;x+=6)R(x,y,1,1,C.dot);});
+  return padBg;
+}
+function getPadPath(sid){
+  if(padPaths[sid])return padPaths[sid];const c=offscreen(BW,BH),pts=getPath(sid).pts;
+  withCtx(c,()=>{for(let i=1;i<pts.length;i++)Ln(pts[i-1][0]/PX,pts[i-1][1]/PX,pts[i][0]/PX,pts[i][1]/PX,C.pathGlow,3);
+    for(let i=1;i<pts.length;i++)Ln(pts[i-1][0]/PX,pts[i-1][1]/PX,pts[i][0]/PX,pts[i][1]/PX,C.pathCore,1);});
+  return padPaths[sid]=c;
+}
 function drawPoolPx(cam,t){
   const D=distNow(),Y=m=>Math.round(B.sy-(m-cam)*B.ppm),x0=B.dx,wW=B.lane*5,sc=Math.round(cam*B.ppm);
   R(0,0,BW,B.poolH,C.deck);
@@ -373,9 +405,8 @@ function drawPoolPx(cam,t){
   for(let m=5;m<D;m+=5){const y=Y(m);if(y>-6&&y<B.poolH+6){const s=String(m),w=s.length*4-1,ox=Math.floor((x0-w)/2);Dg(s,ox,y-2,'#9b8458');Dg(s,BW-x0+ox,y-2,'#9b8458');}}
   const yT=Y(D),yB=Y(0),wT=Math.max(0,yT),wB=Math.min(B.poolH,yB);
   if(wB>wT){
-    R(x0,wT,wW,wB-wT,C.w2);
-    const tt=Math.floor(t*3)*0.8;
-    for(let y=wT;y<wB;y+=2){const wy=B.sy+sc-y;for(let x=x0;x<x0+wW;x+=2){const v=Math.sin(x*.42+wy*.13+tt)+Math.sin(x*.17-wy*.31+tt*1.3)+Math.sin((x+wy)*.21-tt*.7);if(v>1.85)R(x,y,2,1,C.hi);else if(v<-1.9)R(x,y,2,1,C.w3);}}
+    const tile=waterTiles[Math.floor(t*3)%8],wy0=B.sy+sc;let ys=wT-(((wT-wy0)%64)+64)%64;
+    bx.save();bx.beginPath();bx.rect(x0,wT,wW,wB-wT);bx.clip();for(;ys<wB;ys+=64)bx.drawImage(tile,x0,ys);bx.restore();
     for(let i=0;i<5;i++){const cx=x0+B.lane*i+Math.floor(B.lane/2);R(cx-1,Y(D-2),2,Y(2)-Y(D-2),C.floor);R(cx-3,Y(D-2)-1,7,2,C.floor);R(cx-3,Y(2),7,2,C.floor);}
     [5,D-5].forEach(m=>{const y=Y(m);for(let x=x0;x<x0+wW;x+=4)R(x,y,2,2,(x>>2)%2?C.red:C.white);});
     R(x0-2,wT,2,wB-wT,C.gutter);R(x0+wW,wT,2,wB-wT,C.gutter);
@@ -403,16 +434,12 @@ function drawScenePx(cam,t){
 /* ================= Raia de ritmo ================= */
 function drawPadPx(t){
   const P=B.pad,r=race;
-  R(0,B.poolH,BW,BH-B.poolH,C.bg);
-  R(P.x+2,P.y,P.w-4,P.h,C.panelB);R(P.x,P.y+2,P.w,P.h-4,C.panelB);R(P.x+1,P.y+1,P.w-2,P.h-2,C.panelB);
-  R(P.x+3,P.y+3,P.w-6,P.h-6,C.panel);R(P.x+2,P.y+4,P.w-4,P.h-8,C.panel);R(P.x+4,P.y+2,P.w-8,P.h-4,C.panel);
-  for(let y=P.y+8;y<P.y+P.h-4;y+=6)for(let x=P.x+8;x<P.x+P.w-4;x+=6)R(x,y,1,1,C.dot);
+  bx.drawImage(getPadBg(),0,B.poolH,BW,BH-B.poolH,0,B.poolH,BW,BH-B.poolH);
   if(r&&(state==='ready'||r.stage==='set'||r.stage==='stand')){drawStartPad(P,r,t);return;}
   if(r&&(r.stage==='fly'||r.stage==='under')){drawDive(P,r,t);return;}
   if(r&&r.pad&&r.pad.sprint&&r.stage==='swim'){drawSprintPad(P,r,t);return;}
-  const sid=r?r.segs[r.si]:STROKES[MODES[dailyKey].segs[0]]?MODES[dailyKey].segs[0]:'crawl',path=getPath(sid),pts=path.pts;
-  for(let i=1;i<pts.length;i++)Ln(pts[i-1][0]/PX,pts[i-1][1]/PX,pts[i][0]/PX,pts[i][1]/PX,C.pathGlow,3);
-  for(let i=1;i<pts.length;i++)Ln(pts[i-1][0]/PX,pts[i-1][1]/PX,pts[i][0]/PX,pts[i][1]/PX,C.pathCore,1);
+  const sid=r?r.segs[r.si]:STROKES[MODES[dailyKey].segs[0]]?MODES[dailyKey].segs[0]:'crawl',path=getPath(sid);
+  bx.drawImage(getPadPath(sid),0,B.poolH,BW,BH-B.poolH,0,B.poolH,BW,BH-B.poolH);
   if(!r)return;
   const e=r.pad,col=syncCol(r.sync),pp=e.pp||pacerAt(path,r.phase),px=pp[0]/PX,py=pp[1]/PX;
   for(let k=5;k>=1;k--){const q=pacerAt(path,(r.phase+k*0.03)%1);R(q[0]/PX-1,q[1]/PX-1,2,2,k>2?C.goldD:C.gold);}
@@ -510,11 +537,21 @@ const q={
   chips(list){let x=Q.ix,y=Q.y;list.forEach(c=>{const w=tw(c.label.toUpperCase(),1)+8;if(x+w>Q.ix+Q.iw){x=Q.ix;y+=14;}if(Q.draw){R(x,y,w,11,C.panelB);R(x+1,y+1,w-2,9,C.dot);Tx(c.label,x+4,y+2,C.ink,1);UI.btns.push({x,y,w,h:12,fn:c.fn});}x+=w+3;});Q.y=y+14;},
   custom(h,fn){if(Q.draw)fn(Q.ix,Q.y,Q.iw,h);Q.y+=h;}
 };
+const scrCache={sig:'',c:null,btns:[]};
+function cachedScreen(fn){
+  const sig=[state,BW,BH,nextIn(),copied>0,LB.state,LB.msg,LB.busy,LB.rows.length,LB.rows.map(r=>r.id+r.t+r.name).join(),myPos(),playerName,muted,res&&res.fin].join('|');
+  if(sig!==scrCache.sig||!scrCache.c){
+    if(!scrCache.c||scrCache.c.width!==BW||scrCache.c.height!==BH)scrCache.c=offscreen(BW,BH);
+    const c=scrCache.c;c.getContext('2d').clearRect(0,0,BW,BH);
+    withCtx(c,()=>{UI.btns=[];fn();});scrCache.btns=UI.btns.slice();scrCache.sig=sig;
+  }
+  UI.btns=scrCache.btns.slice();bx.drawImage(scrCache.c,0,0);
+}
 function screen(build){
   UI.btns=[];Q.iw=Math.min(BW-16,112);Q.ix=Math.round((BW-Q.iw)/2);
   Q.compact=false;Q.draw=false;Q.y=0;build();if(Q.y>BH-14){Q.compact=true;Q.y=0;build();}const h=Q.y;
   const top=Math.max(8,Math.round((BH-h)/2)),px=Q.ix-6,pw=Q.iw+12;
-  bx.fillStyle=dither;bx.fillRect(0,0,BW,BH);
+  bx.fillStyle=bx.createPattern(ditherSrc,'repeat');bx.fillRect(0,0,BW,BH);
   R(px+2,top-8,pw-4,h+16,C.panelB);R(px,top-6,pw,h+12,C.panelB);R(px+1,top-7,pw-2,h+14,C.panelB);
   R(px+3,top-5,pw-6,h+10,C.panel);R(px+2,top-4,pw-4,h+8,C.panel);R(px+4,top-6,pw-8,h+12,C.panel);
   Q.draw=true;Q.y=top;build();
@@ -627,19 +664,24 @@ function showResult(){
 }
 
 /* ================= Loop ================= */
+let lastDraw=0,avgCost=0,lowFps=false;
 function frame(ts){
   const dt=Math.min(0.05,(ts-last)/1000||0);last=ts;time+=dt;tick(dt);
+  if(lowFps&&ts-lastDraw<30){requestAnimationFrame(frame);return;}
+  lastDraw=ts;const t0=performance.now();render(dt);
+  avgCost=avgCost*0.95+(performance.now()-t0)*0.05;if(!lowFps&&avgCost>9)lowFps=true;
+  requestAnimationFrame(frame);
+}
+function render(dt){
   const tgt=race?(race.stage==='fly'?START+(race.pos-START)*0.15:clamp(race.pos,START,race.dist)):START;
   camV=(!race||state==='ready')?START:camV+(tgt-camV)*Math.min(1,dt*(race.stage==='fly'?6:12));const cam=camV;
   UI.btns=[];
   drawScenePx(cam,time);drawPadPx(time);
   if(state==='ready'||state==='race'||state==='finish'){drawHUD();drawBanner();drawMute(B.pad.x+4,B.pad.y+5);}
-  if(state==='menu')menuScreen();else if(state==='result')resultScreen();else if(state==='board')boardScreen();
-  ctx.imageSmoothingEnabled=false;ctx.drawImage(buf,0,0,BW,BH,0,0,BW*PX,BH*PX);
-  requestAnimationFrame(frame);
+  if(state==='menu')cachedScreen(menuScreen);else if(state==='result')cachedScreen(resultScreen);else if(state==='board')cachedScreen(boardScreen);
 }
 resize();lbInit();requestAnimationFrame(frame);
-window.__nado={LB,get res(){return res},set state(v){state=v},tick,startRace,get race(){return race},get state(){return state},ptr,L,evalPad,get UI(){return UI}};
+window.__nado={render,LB,get res(){return res},set state(v){state=v},tick,startRace,get race(){return race},get state(){return state},ptr,L,evalPad,get UI(){return UI}};
 })();
 </script>
 </body>
