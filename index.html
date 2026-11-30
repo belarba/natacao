@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Nado do Dia</title>
 <style>
@@ -27,6 +28,18 @@ textarea{position:absolute;left:16px;right:16px;bottom:16px;height:90px;display:
 <script>
 (()=>{
 'use strict';
+/* Atualização: compara com version.json (sem cache) e recarrega se houver versão nova */
+const BUILD='2026-11-30.3';
+(function checkUpdate(){
+  if(window.top!==window||!/^https?:$/.test(location.protocol)||!window.fetch)return;
+  fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
+    if(!j||!j.build||j.build===BUILD)return;
+    let tried='';try{tried=sessionStorage.getItem('nadoReload')||''}catch(e){}
+    if(tried===j.build)return;
+    try{sessionStorage.setItem('nadoReload',j.build)}catch(e){}
+    location.replace(location.pathname+'?v='+encodeURIComponent(j.build));
+  }).catch(()=>{});
+})();
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const app=document.getElementById('app'),cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const PX=3; // 1 pixel de arte = 3 px de tela

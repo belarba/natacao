@@ -27,3 +27,9 @@ O resultado pode ser copiado para compartilhar. Recordes e ofensiva ficam salvos
 
 É um único `index.html`, sem dependências. Abra no navegador ou publique com GitHub Pages
 (Settings → Pages → Deploy from a branch → `main` / root).
+
+## Atualizações
+
+O jogo compara a constante `BUILD` (em `index.html`) com `version.json`, que é baixado sem cache.
+Se forem diferentes, a página recarrega sozinha com `?v=<build>`, furando o cache do navegador.
+**A cada publicação, aumente o mesmo valor nos dois arquivos.**
