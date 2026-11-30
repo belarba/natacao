@@ -1,0 +1,29 @@
+# Nado do Dia 🏊
+
+Jogo diário de natação em pixel art, para celular (toque) e computador (mouse).
+
+Cada dia da semana tem uma modalidade:
+
+| Dia | Modalidade | Traço |
+|---|---|---|
+| Segunda | 25 m Crawl | ∞ |
+| Terça | 25 m Costas | círculo |
+| Quarta | 25 m Peito | coração |
+| Quinta | 25 m Borboleta | onda |
+| Sexta | 50 m Medley | os 4 traços |
+| Sábado | Revezamento | 4 estilos sorteados |
+| Domingo | Águas abertas | trifólio |
+
+## Como jogar
+
+1. **Largada:** espere o apito e toque (ou clique) — tocar antes queima a largada (+0,5 s).
+2. **Mergulho:** segure para deslizar embaixo da água; solte quando a barra de velocidade chegar na linha.
+3. **Nado:** siga a bola dourada pelo traço, no ritmo. Quanto mais sintonia, mais rápido.
+4. **Sprint:** nos últimos 5 m, arraste o dedo (ou mexa o mouse) o mais rápido possível.
+
+O resultado pode ser copiado para compartilhar. Recordes e ofensiva ficam salvos no navegador.
+
+## Rodar
+
+É um único `index.html`, sem dependências. Abra no navegador ou publique com GitHub Pages
+(Settings → Pages → Deploy from a branch → `main` / root).
