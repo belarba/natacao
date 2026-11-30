@@ -660,7 +660,8 @@ function showResult(){
   }
   res={daily:isDaily,react:r.react,falseStart:r.falseStart,place:r.place,fin:r.fin,acc,stars,sq,best,dive:r.dive?r.dive.lab:'',diveOk:!!(r.dive&&r.dive.score>=1)};
   LB.msg='';if(isDaily&&playerName)lbSubmit();
-  shareText='🏊 Nado do Dia #'+dayNum+' · '+mode.title+' '+mode.dist+'m\n'+['','🥇','🥈','🥉','🏊','🏊'][r.place]+' '+r.place+'º · ⏱ '+fmt(r.fin)+' · '+'⭐'.repeat(stars)+' '+Math.round(acc*100)+'% · ⚡'+(res.falseStart?'queimou':(res.react||0).toFixed(2)+'s')+' · 🤿 '+(res.diveOk?'perfeito':'ok')+'\n'+sq.map(s=>s[1]).join('');
+  const link=window.top===window&&/^https?:/.test(location.protocol)?'\n'+location.host+location.pathname.replace(/index\.html$/,''):'';
+  shareText='🏊 Nado do Dia #'+dayNum+' · '+mode.title+' '+mode.dist+'m\n'+['','🥇','🥈','🥉','🏊','🏊'][r.place]+' '+r.place+'º lugar · '+fmt(r.fin)+'s'+(isDaily?'':' (treino)')+link;
 }
 
 /* ================= Loop ================= */
