@@ -16,10 +16,10 @@ Cada dia da semana tem uma modalidade:
 
 ## Como jogar
 
-1. **Largada:** espere o apito e toque (ou clique) — tocar antes queima a largada (+0,5 s).
+1. **Largada:** espere a luz verde ("VAI!") e toque (ou clique / espaço) — tocar antes queima a largada (+0,5 s).
 2. **Mergulho:** segure para deslizar embaixo da água; solte quando a barra de velocidade chegar na linha.
 3. **Nado:** siga a bola dourada pelo traço, no ritmo. Quanto mais sintonia, mais rápido.
-4. **Sprint:** nos últimos 5 m, arraste o dedo (ou mexa o mouse) o mais rápido possível.
+4. **Sprint:** nos últimos 5 m, toque rápido em qualquer lugar da tela (ou clique / espaço).
 
 O resultado pode ser copiado para compartilhar. Recordes e ofensiva ficam salvos no navegador.
 
